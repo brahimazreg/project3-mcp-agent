@@ -70,6 +70,38 @@ async def execute_tool_call(session, tool_call):
         tool_call_id=tool_call["id"],
     )
 
+async def run_agent(session, llm_with_tools, user_question):
+    """Run the Gemini + MCP agent loop."""
+
+    messages = [
+        ("human", user_question)
+    ]
+
+    response = llm_with_tools.invoke(messages)
+
+    while response.tool_calls:
+
+        print("\nLLM tool calls:")
+        print(response.tool_calls)
+
+        # Keep Gemini's response in conversation history
+        messages.append(response)
+
+        # Execute all requested tools
+        for tool_call in response.tool_calls:
+
+            tool_message = await execute_tool_call(
+                session,
+                tool_call,
+            )
+
+            messages.append(tool_message)
+
+        # Ask Gemini what to do next
+        response = llm_with_tools.invoke(messages)
+
+    return response
+
 async def main():
 
     async with stdio_client(server_params) as (read_stream, write_stream):
@@ -89,35 +121,11 @@ async def main():
             # Ask user question
             user_question = input("\nAsk the agent: ")
 
-            # Persistent message history
-            messages = [
-                ("human", user_question)
-            ]
-
-            # First Gemini response
-            response = llm_with_tools.invoke(messages)
-
-            # Real agent loop
-            while response.tool_calls:
-
-                print("\nLLM tool calls:")
-                print(response.tool_calls)
-
-                # Keep Gemini's response in conversation history
-                messages.append(response)
-
-                for tool_call in response.tool_calls:
-
-                    tool_message = await execute_tool_call(
-                    session,
-                    tool_call,
-                )
-
-                messages.append(tool_message)
-
-                # Ask Gemini what to do next
-                response = llm_with_tools.invoke(messages)
-
+            response = await run_agent(
+                session,
+                llm_with_tools,
+                user_question,
+            )
             # No more tool calls → final answer
             print("\nFinal answer:")
 
