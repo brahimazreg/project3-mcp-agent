@@ -24,6 +24,23 @@ server_params = StdioServerParameters(
     args=["run", "python", "server.py"],
 )
 
+async def discover_tools(session):
+    """Discover tools from the MCP server and convert them for Gemini."""
+
+    tools = await session.list_tools()
+
+    llm_tools = []
+
+    for tool in tools.tools:
+        llm_tools.append(
+            {
+                "name": tool.name,
+                "description": tool.description or "",
+                "parameters": tool.input_schema,
+            }
+        )
+
+    return llm_tools
 
 async def main():
 
@@ -33,20 +50,7 @@ async def main():
 
             await session.initialize()
 
-            # Discover tools from MCP server
-            tools = await session.list_tools()
-
-            # Convert MCP tools → LLM tools
-            llm_tools = []
-
-            for tool in tools.tools:
-                llm_tools.append(
-                    {
-                        "name": tool.name,
-                        "description": tool.description or "",
-                        "parameters": tool.input_schema,
-                    }
-                )
+            llm_tools = await discover_tools(session)
 
             print("\nTools sent to Gemini:")
             print(llm_tools)
