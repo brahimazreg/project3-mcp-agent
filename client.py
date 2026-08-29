@@ -24,6 +24,7 @@ server_params = StdioServerParameters(
     args=["run", "python", "server.py"],
 )
 
+
 async def discover_tools(session):
     """Discover tools from the MCP server and convert them for Gemini."""
 
@@ -41,6 +42,7 @@ async def discover_tools(session):
         )
 
     return llm_tools
+
 
 async def execute_tool_call(session, tool_call):
     """Execute one Gemini tool call through MCP."""
@@ -60,15 +62,30 @@ async def execute_tool_call(session, tool_call):
     print("\nMCP result:")
     print(result)
 
-    if result.is_error:
-        content = result.content[0].text
+    # Extract text from all MCP content items
+    if result.content:
+        content_parts = []
+
+        for item in result.content:
+            if hasattr(item, "text"):
+                content_parts.append(item.text)
+
+        content = "\n".join(content_parts)
+
     else:
-        content = str(result.structured_content)
+        content = "The MCP tool returned no data."
+
+    if result.is_error:
+        content = f"MCP tool error: {content}"
+
+    print("\nTool result sent back to Gemini:")
+    print(content)
 
     return ToolMessage(
         content=content,
         tool_call_id=tool_call["id"],
     )
+
 
 async def run_agent(session, llm_with_tools, user_question):
     """Run the Gemini + MCP agent loop."""
@@ -102,6 +119,7 @@ async def run_agent(session, llm_with_tools, user_question):
 
     return response
 
+
 async def main():
 
     async with stdio_client(server_params) as (read_stream, write_stream):
@@ -110,6 +128,7 @@ async def main():
 
             await session.initialize()
 
+            # Discover tools from MCP server
             llm_tools = await discover_tools(session)
 
             print("\nTools sent to Gemini:")
@@ -118,21 +137,27 @@ async def main():
             # Give dynamically discovered tools to Gemini
             llm_with_tools = llm.bind_tools(llm_tools)
 
-            # Ask user question
-            user_question = input("\nAsk the agent: ")
+            # Interactive agent loop
+            while True:
 
-            response = await run_agent(
-                session,
-                llm_with_tools,
-                user_question,
-            )
-            # No more tool calls → final answer
-            print("\nFinal answer:")
+                user_question = input("\nAsk the agent: ")
 
-            if isinstance(response.content, list) and response.content:
-                print(response.content[0]["text"])
-            else:
-                print(response.text)
+                if user_question.lower() in {"exit", "quit"}:
+                    print("\nGoodbye!")
+                    break
+
+                response = await run_agent(
+                    session,
+                    llm_with_tools,
+                    user_question,
+                )
+
+                print("\nFinal answer:")
+
+                if isinstance(response.content, list) and response.content:
+                    print(response.content[0]["text"])
+                else:
+                    print(response.text)
 
 
 if __name__ == "__main__":
