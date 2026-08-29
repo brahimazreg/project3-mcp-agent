@@ -62,16 +62,19 @@ async def main():
                 ("human", user_question)
             ]
 
+            # First Gemini response
             response = llm_with_tools.invoke(messages)
 
+            # Real agent loop
             while response.tool_calls:
 
                 print("\nLLM tool calls:")
                 print(response.tool_calls)
 
-                # Keep Gemini's response in the conversation history
+                # Keep Gemini's response in conversation history
                 messages.append(response)
 
+                # Execute all requested tool calls
                 for tool_call in response.tool_calls:
 
                     tool_name = tool_call["name"]
@@ -81,6 +84,7 @@ async def main():
                     print("Tool:", tool_name)
                     print("Arguments:", arguments)
 
+                    # Call MCP server
                     result = await session.call_tool(
                         tool_name,
                         arguments=arguments,
@@ -89,8 +93,15 @@ async def main():
                     print("\nMCP result:")
                     print(result)
 
+                    # Handle MCP result
+                    if result.is_error:
+                        content = result.content[0].text
+                    else:
+                        content = str(result.structured_content)
+
+                    # Convert MCP result → ToolMessage
                     tool_message = ToolMessage(
-                        content=str(result.structured_content),
+                        content=content,
                         tool_call_id=tool_call["id"],
                     )
 
@@ -100,8 +111,13 @@ async def main():
                 # Ask Gemini what to do next
                 response = llm_with_tools.invoke(messages)
 
+            # No more tool calls → final answer
             print("\nFinal answer:")
-            print(response.content[0]["text"])
+
+            if isinstance(response.content, list) and response.content:
+                print(response.content[0]["text"])
+            else:
+                print(response.text)
 
 
 if __name__ == "__main__":
