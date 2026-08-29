@@ -42,6 +42,34 @@ async def discover_tools(session):
 
     return llm_tools
 
+async def execute_tool_call(session, tool_call):
+    """Execute one Gemini tool call through MCP."""
+
+    tool_name = tool_call["name"]
+    arguments = tool_call["args"]
+
+    print("\nCalling MCP tool:")
+    print("Tool:", tool_name)
+    print("Arguments:", arguments)
+
+    result = await session.call_tool(
+        tool_name,
+        arguments=arguments,
+    )
+
+    print("\nMCP result:")
+    print(result)
+
+    if result.is_error:
+        content = result.content[0].text
+    else:
+        content = str(result.structured_content)
+
+    return ToolMessage(
+        content=content,
+        tool_call_id=tool_call["id"],
+    )
+
 async def main():
 
     async with stdio_client(server_params) as (read_stream, write_stream):
@@ -78,39 +106,14 @@ async def main():
                 # Keep Gemini's response in conversation history
                 messages.append(response)
 
-                # Execute all requested tool calls
                 for tool_call in response.tool_calls:
 
-                    tool_name = tool_call["name"]
-                    arguments = tool_call["args"]
+                    tool_message = await execute_tool_call(
+                    session,
+                    tool_call,
+                )
 
-                    print("\nCalling MCP tool:")
-                    print("Tool:", tool_name)
-                    print("Arguments:", arguments)
-
-                    # Call MCP server
-                    result = await session.call_tool(
-                        tool_name,
-                        arguments=arguments,
-                    )
-
-                    print("\nMCP result:")
-                    print(result)
-
-                    # Handle MCP result
-                    if result.is_error:
-                        content = result.content[0].text
-                    else:
-                        content = str(result.structured_content)
-
-                    # Convert MCP result → ToolMessage
-                    tool_message = ToolMessage(
-                        content=content,
-                        tool_call_id=tool_call["id"],
-                    )
-
-                    # Add tool result to conversation history
-                    messages.append(tool_message)
+                messages.append(tool_message)
 
                 # Ask Gemini what to do next
                 response = llm_with_tools.invoke(messages)
