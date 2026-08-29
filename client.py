@@ -1,5 +1,5 @@
+
 import asyncio
-import os
 
 from dotenv import load_dotenv
 
@@ -7,7 +7,6 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.tools import StructuredTool
 from langchain_core.messages import ToolMessage
 
 
@@ -36,7 +35,7 @@ async def main():
 
             # Discover tools from MCP server
             tools = await session.list_tools()
-            
+
             # Convert MCP tools → LLM tools
             llm_tools = []
 
@@ -52,22 +51,26 @@ async def main():
             print("\nTools sent to Gemini:")
             print(llm_tools)
 
-            # Give the dynamically discovered tools to Gemini
+            # Give dynamically discovered tools to Gemini
             llm_with_tools = llm.bind_tools(llm_tools)
 
             # Ask user question
             user_question = "What is 20 + 10, then multiply the result by 5?"
 
-            response = llm_with_tools.invoke(
-                user_question
-            )
+            # Persistent message history
+            messages = [
+                ("human", user_question)
+            ]
+
+            response = llm_with_tools.invoke(messages)
 
             while response.tool_calls:
 
                 print("\nLLM tool calls:")
                 print(response.tool_calls)
 
-                tool_messages = []
+                # Keep Gemini's response in the conversation history
+                messages.append(response)
 
                 for tool_call in response.tool_calls:
 
@@ -91,18 +94,16 @@ async def main():
                         tool_call_id=tool_call["id"],
                     )
 
-                    tool_messages.append(tool_message)
+                    # Add tool result to conversation history
+                    messages.append(tool_message)
 
-                response = llm_with_tools.invoke(
-                    [
-                        ("human", user_question),
-                        response,
-                        *tool_messages,
-                    ]
-                )
+                # Ask Gemini what to do next
+                response = llm_with_tools.invoke(messages)
 
             print("\nFinal answer:")
-            print(response.text)
+            print(response.content)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
+
