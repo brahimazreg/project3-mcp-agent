@@ -55,7 +55,7 @@ async def main():
             llm_with_tools = llm.bind_tools(llm_tools)
 
             # Ask user question
-            user_question = "What is 20 + 10, then multiply the result by 5?"
+            user_question = input("\nAsk the agent: ")
 
             # Persistent message history
             messages = [
@@ -101,7 +101,7 @@ async def main():
                 response = llm_with_tools.invoke(messages)
 
             print("\nFinal answer:")
-            print(response.content)
+            print(response.content[0]["text"])
 
 
 if __name__ == "__main__":
